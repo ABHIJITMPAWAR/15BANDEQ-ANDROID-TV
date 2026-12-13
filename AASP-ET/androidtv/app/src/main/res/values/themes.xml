@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.FifteenBandEq" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#10131B</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorAccent">#80AAFF</item>
+        <item name="android:statusBarColor">#10131B</item>
+        <item name="android:navigationBarColor">#10131B</item>
+    </style>
+</resources>

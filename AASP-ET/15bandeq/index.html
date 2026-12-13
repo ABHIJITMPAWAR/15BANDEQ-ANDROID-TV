@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>15-Band Equalizer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #10131b;
+      color: #eef1f8;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 32px 20px;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(ellipse at top, #202942 0, #10131b 55%);
+    }
+
+    main {
+      width: min(1050px, 100%);
+      padding: clamp(22px, 4vw, 42px);
+      border: 1px solid #30394d;
+      border-radius: 22px;
+      background: #171c27;
+      box-shadow: 0 24px 80px #0006;
+    }
+
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+
+    h1 { margin: 0 0 6px; font-size: clamp(1.6rem, 4vw, 2.2rem); }
+    .subtitle, .readout, .status { color: #aab4c8; }
+    .subtitle { margin: 0; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    button, .file-label {
+      min-height: 42px;
+      padding: 10px 16px;
+      border: 1px solid #46536b;
+      border-radius: 10px;
+      background: #232c3d;
+      color: inherit;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover, .file-label:hover { background: #2e3a50; }
+    button[aria-pressed="true"] { border-color: #80aaff; color: #b7ceff; }
+    button:focus-visible, .file-label:focus-within, input:focus-visible {
+      outline: 2px solid #80aaff;
+      outline-offset: 3px;
+    }
+
+    input[type="file"] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      clip-path: inset(50%);
+    }
+
+    .status { min-width: 130px; font-size: .9rem; }
+    .status.error { color: #ff9a9a; }
+
+    .response-panel {
+      margin-bottom: 24px;
+      padding: 18px;
+      border: 1px solid #30394d;
+      border-radius: 16px;
+      background: #111620;
+    }
+
+    .response-heading {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .response-heading h2 { margin: 0; font-size: 1rem; }
+    .response-heading span { color: #aab4c8; font-size: .8rem; }
+    #response-graph { display: block; width: 100%; height: 240px; }
+
+    .eq {
+      display: grid;
+      grid-template-columns: repeat(15, minmax(30px, 1fr));
+      gap: clamp(5px, 1.4vw, 14px);
+      padding: 24px 14px 18px;
+      border: 1px solid #30394d;
+      border-radius: 16px;
+      background: #111620;
+    }
+
+    .band {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .readout {
+      min-height: 1.2em;
+      font-size: .78rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .slider-wrap {
+      position: relative;
+      width: 24px;
+      height: 190px;
+    }
+
+    .slider-wrap input {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 170px;
+      height: 24px;
+      margin: 0;
+      transform: translate(-50%, -50%) rotate(-90deg);
+      accent-color: #80aaff;
+      cursor: pointer;
+    }
+
+    .frequency {
+      min-height: 2.4em;
+      display: grid;
+      place-items: center;
+      color: #d3daea;
+      font-size: .76rem;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .band-bypass {
+      min-height: 28px;
+      padding: 3px 7px;
+      border-radius: 7px;
+      font-size: .68rem;
+    }
+
+    .scale {
+      display: flex;
+      justify-content: space-between;
+      margin: 10px 14px 0;
+      color: #7f8aa0;
+      font-size: .78rem;
+    }
+
+    audio { display: none; }
+
+    @media (max-width: 700px) {
+      body { padding: 16px 10px; }
+      main { padding: 22px 14px; }
+      header { display: block; }
+      .response-panel { padding: 12px; }
+      #response-graph { height: 200px; }
+      .eq {
+        grid-template-columns: repeat(5, minmax(42px, 1fr));
+        row-gap: 22px;
+      }
+      .slider-wrap { height: 145px; }
+      .slider-wrap input { width: 130px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>15-Band Equalizer</h1>
+        <p class="subtitle">Stereo processing · peaking biquads · Q 1.0</p>
+      </div>
+    </header>
+
+    <div class="controls">
+      <label class="file-label" for="audio-file">Choose audio file</label>
+      <input id="audio-file" type="file" accept="audio/*">
+      <button id="play-button" type="button" disabled>Play</button>
+      <button id="reset-button" type="button">Reset EQ</button>
+      <button id="global-bypass" type="button" aria-pressed="false">EQ On</button>
+      <span id="status" class="status" role="status" aria-live="polite">Choose a track to begin</span>
+    </div>
+
+    <section class="response-panel" aria-labelledby="response-title">
+      <div class="response-heading">
+        <h2 id="response-title">Frequency response</h2>
+        <span>Calculated from active biquad coefficients</span>
+      </div>
+      <canvas id="response-graph" role="img" aria-label="Equalizer frequency response graph"></canvas>
+    </section>
+
+    <section id="equalizer" class="eq" aria-label="15-band equalizer controls"></section>
+    <div class="scale" aria-hidden="true"><span>+12 dB</span><span>0 dB</span><span>-12 dB</span></div>
+    <audio id="audio" controls></audio>
+  </main>
+
+  <script>
+    const bands = [
+      { frequency: 25, label: "25 Hz" },
+      { frequency: 40, label: "40 Hz" },
+      { frequency: 63, label: "63 Hz" },
+      { frequency: 100, label: "100 Hz" },
+      { frequency: 160, label: "160 Hz" },
+      { frequency: 250, label: "250 Hz" },
+      { frequency: 400, label: "400 Hz" },
+      { frequency: 630, label: "630 Hz" },
+      { frequency: 1000, label: "1 kHz" },
+      { frequency: 1600, label: "1.6 kHz" },
+      { frequency: 2500, label: "2.5 kHz" },
+      { frequency: 4000, label: "4 kHz" },
+      { frequency: 6300, label: "6.3 kHz" },
+      { frequency: 10000, label: "10 kHz" },
+      { frequency: 16000, label: "16 kHz" }
+    ];
+
+    const audio = document.querySelector("#audio");
+    const fileInput = document.querySelector("#audio-file");
+    const playButton = document.querySelector("#play-button");
+    const resetButton = document.querySelector("#reset-button");
+    const globalBypassButton = document.querySelector("#global-bypass");
+    const status = document.querySelector("#status");
+    const equalizer = document.querySelector("#equalizer");
+    const responseGraph = document.querySelector("#response-graph");
+    let audioContext;
+    let sourceNode;
+    let filters = [];
+    let objectUrl;
+    let globalBypassed = false;
+    const bandBypassed = bands.map(() => false);
+
+    bands.forEach((band, index) => {
+      const wrapper = document.createElement("div");
+      wrapper.className = "band";
+      wrapper.innerHTML = `
+        <span class="readout" id="gain-${index}">0 dB</span>
+        <span class="slider-wrap">
+          <input type="range" min="-12" max="12" step="0.5" value="0"
+            aria-label="${band.label} gain" aria-describedby="gain-${index}">
+        </span>
+        <span class="frequency">${band.label}</span>
+        <button class="band-bypass" type="button" aria-pressed="false"
+          aria-label="Bypass ${band.label} band">On</button>
+      `;
+      const slider = wrapper.querySelector("input");
+      slider.addEventListener("input", () => {
+        const gain = Number(slider.value);
+        wrapper.querySelector(".readout").textContent = `${gain > 0 ? "+" : ""}${gain} dB`;
+        if (filters[index]) filters[index].gain.value = bandBypassed[index] ? 0 : gain;
+        drawResponse();
+      });
+      wrapper.querySelector(".band-bypass").addEventListener("click", (event) => {
+        const button = event.currentTarget;
+        bandBypassed[index] = !bandBypassed[index];
+        button.setAttribute("aria-pressed", String(bandBypassed[index]));
+        button.textContent = bandBypassed[index] ? "Bypassed" : "On";
+        if (filters[index]) filters[index].gain.value = bandBypassed[index] ? 0 : Number(slider.value);
+        drawResponse();
+      });
+      equalizer.append(wrapper);
+    });
+
+    function initializeAudioGraph() {
+      if (audioContext) return;
+      audioContext = new AudioContext();
+      sourceNode = audioContext.createMediaElementSource(audio);
+      filters = bands.map((band) => {
+        const filter = audioContext.createBiquadFilter();
+        filter.type = "peaking";
+        filter.frequency.value = band.frequency;
+        filter.Q.value = 1.0;
+        return filter;
+      });
+      filters.forEach((filter, index) => {
+        if (index > 0) filters[index - 1].connect(filter);
+      });
+      filters[filters.length - 1].connect(audioContext.destination);
+      equalizer.querySelectorAll("input").forEach((slider, index) => {
+        filters[index].gain.value = bandBypassed[index] ? 0 : Number(slider.value);
+      });
+      updateAudioRouting();
+      drawResponse();
+    }
+
+    function updateAudioRouting() {
+      if (!sourceNode) return;
+      sourceNode.disconnect();
+      sourceNode.connect(globalBypassed ? audioContext.destination : filters[0]);
+    }
+
+    function drawResponse() {
+      const context = responseGraph.getContext("2d");
+      const bounds = responseGraph.getBoundingClientRect();
+      const pixelRatio = window.devicePixelRatio || 1;
+      const width = Math.max(1, Math.round(bounds.width * pixelRatio));
+      const height = Math.max(1, Math.round(bounds.height * pixelRatio));
+      if (responseGraph.width !== width || responseGraph.height !== height) {
+        responseGraph.width = width;
+        responseGraph.height = height;
+      }
+
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      const plotWidth = bounds.width;
+      const plotHeight = bounds.height;
+      const left = 44;
+      const right = 10;
+      const top = 12;
+      const bottom = 28;
+      const graphWidth = plotWidth - left - right;
+      const graphHeight = plotHeight - top - bottom;
+      const sampleCount = 512;
+      const minFrequency = 20;
+      const maxFrequency = 20000;
+      const frequencies = new Float32Array(sampleCount);
+      const magnitude = new Float32Array(sampleCount);
+      const phase = new Float32Array(sampleCount);
+      const response = new Float64Array(sampleCount);
+
+      for (let i = 0; i < sampleCount; i++) {
+        frequencies[i] = minFrequency * Math.pow(maxFrequency / minFrequency, i / (sampleCount - 1));
+      }
+      if (audioContext && !globalBypassed) {
+        filters.forEach((filter, index) => {
+          if (bandBypassed[index]) return;
+          filter.getFrequencyResponse(frequencies, magnitude, phase);
+          for (let i = 0; i < sampleCount; i++) {
+            response[i] += 20 * Math.log10(Math.max(magnitude[i], 1e-8));
+          }
+        });
+      }
+
+      const maxMagnitude = response.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+      const range = Math.max(12, Math.ceil(maxMagnitude / 6) * 6);
+      const yForDb = (db) => top + (range - db) / (range * 2) * graphHeight;
+      const xForFrequency = (frequency) => left + Math.log(frequency / minFrequency) /
+        Math.log(maxFrequency / minFrequency) * graphWidth;
+
+      context.clearRect(0, 0, plotWidth, plotHeight);
+      context.font = "11px system-ui, sans-serif";
+      context.textAlign = "right";
+      context.textBaseline = "middle";
+      for (let tick = -range; tick <= range; tick += range / 2) {
+        const y = yForDb(tick);
+        context.beginPath();
+        context.strokeStyle = tick === 0 ? "#596780" : "#293244";
+        context.lineWidth = 1;
+        context.moveTo(left, y);
+        context.lineTo(plotWidth - right, y);
+        context.stroke();
+        context.fillStyle = "#94a0b6";
+        context.fillText(`${tick} dB`, left - 7, y);
+      }
+
+      const frequencyTicks = [
+        [20, "20"], [100, "100"], [1000, "1k"], [10000, "10k"], [20000, "20k"]
+      ];
+      context.textAlign = "center";
+      context.textBaseline = "top";
+      context.fillStyle = "#94a0b6";
+      frequencyTicks.forEach(([frequency, label]) => {
+        const x = xForFrequency(frequency);
+        context.beginPath();
+        context.strokeStyle = "#293244";
+        context.moveTo(x, top);
+        context.lineTo(x, plotHeight - bottom);
+        context.stroke();
+        context.fillText(label, x, plotHeight - bottom + 7);
+      });
+
+      context.beginPath();
+      response.forEach((db, index) => {
+        const x = left + index / (sampleCount - 1) * graphWidth;
+        const y = yForDb(db);
+        if (index === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      });
+      context.strokeStyle = "#80aaff";
+      context.lineWidth = 2;
+      context.stroke();
+    }
+
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(file);
+      audio.src = objectUrl;
+      playButton.disabled = false;
+      status.classList.remove("error");
+      status.textContent = file.name;
+    });
+
+    playButton.addEventListener("click", async () => {
+      initializeAudioGraph();
+      await audioContext.resume();
+      if (audio.paused) {
+        await audio.play();
+      } else {
+        audio.pause();
+      }
+    });
+
+    audio.addEventListener("play", () => { playButton.textContent = "Pause"; });
+    audio.addEventListener("pause", () => { playButton.textContent = "Play"; });
+    audio.addEventListener("ended", () => { playButton.textContent = "Play"; });
+    audio.addEventListener("error", () => {
+      status.classList.add("error");
+      status.textContent = "Could not load this audio file";
+    });
+
+    globalBypassButton.addEventListener("click", () => {
+      globalBypassed = !globalBypassed;
+      globalBypassButton.setAttribute("aria-pressed", String(globalBypassed));
+      globalBypassButton.textContent = globalBypassed ? "EQ Bypassed" : "EQ On";
+      updateAudioRouting();
+      drawResponse();
+    });
+
+    resetButton.addEventListener("click", () => {
+      equalizer.querySelectorAll("input").forEach((slider) => {
+        slider.value = "0";
+        slider.dispatchEvent(new Event("input"));
+      });
+    });
+
+    window.addEventListener("resize", drawResponse);
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(drawResponse).observe(responseGraph);
+    }
+    initializeAudioGraph();
+  </script>
+</body>
+</html>
